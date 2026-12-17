@@ -643,7 +643,7 @@
               <label class="btn btn-outline-primary" for="s-import"><i class="bi bi-folder2-open me-1" aria-hidden="true"></i>Choisir un fichier</label>
               <span class="file-picker-hint" aria-hidden="true">PDF ou document Word</span>
             </div>
-            <div class="form-text">PDF, Word (.docx) ou .doc. Le contenu est repris dans le modèle choisi; vous pouvez aussi consulter la mise en page d'origine.</div>
+            <div class="form-text">PDF, Word (.docx) ou .doc. Le document importé s'affiche d'abord. Vous pouvez ensuite appliquer le modèle de l'application.</div>
             <div id="import-note" class="alert alert-info d-none small mt-2 mb-0" aria-live="polite"></div>
           </div>
         </div>
@@ -2263,15 +2263,23 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     if (kind === "docx") prepareImportedEditable(node);
     const doc = $("doc-cv");
     doc.innerHTML = "";
-    doc.classList.remove("imported", "pdf");
+    importedEl = node;
+    doc.classList.add("imported");
+    doc.classList.toggle("pdf", kind === "pdf");
+    doc.appendChild(node);
     $("import-tools").classList.remove("d-none");
+    $("pdf-tools").classList.toggle("d-none", kind !== "pdf");
+    $("btn-toggle-import-view").textContent = "Appliquer le modèle de l'application";
+    $("import-view-hint").textContent = kind === "pdf"
+      ? "Le PDF est affiché avec sa mise en page d'origine. Le texte extrait dans les champs peut nécessiter des corrections."
+      : "Le document Word est affiché. Sa mise en page peut différer légèrement de Word. Vérifiez les champs avant d'appliquer le modèle.";
     setTab("cv");
     update();
 
     const nExp = parsed.exps.length, nForm = parsed.formations.length;
     const note = $("import-note");
-    note.textContent = `Importé : ${nExp} expérience(s), ${nForm} formation(s). ` +
-      "Le modèle choisi est appliqué immédiatement. Utilisez « Voir la mise en page d'origine » pour retrouver le document source.";
+    note.textContent = `Importé : ${nExp} expérience(s), ${nForm} formation(s) repérée(s). ` +
+      "Le document importé reste affiché. Vérifiez les champs extraits avant d'appliquer le modèle de l'application.";
     note.classList.remove("d-none");
   }
 
