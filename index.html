@@ -2029,20 +2029,29 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     return wrap;
   }
 
-  // Titres de section reconnus (la ligne doit être exactement un titre)
+  // Titres de section reconnus, avec leurs variantes usuelles
   const HEADINGS = [
-    [/^(profil|résumé|présentation|à propos)$/i, "profil"],
-    [/^expériences?( professionnelles?)?$/i, "exp"],
-    [/^(formations?|études|diplômes?|formations? et diplômes?)$/i, "edu"],
-    [/^compétences?( clés)?$/i, "skills"],
+    [/^(profil|resume|presentation|a propos|objectif|synthese|synthese professionnelle)$/i, "profil"],
+    [/^(experiences?|experiences? professionnelles?|parcours professionnel|carriere|emploi|emplois|benevolat|volontariat|projets?|realisations?)$/i, "exp"],
+    [/^(formations?|etudes|diplomes?|formations? et diplomes?|education|certifications?|certificats?)$/i, "edu"],
+    [/^(competences?|competences? cles|competences? techniques|savoir faire|outils|logiciels)$/i, "skills"],
     [/^langues?$/i, "langues"],
-    [/^(centres? d'intérêts?|loisirs|intérêts?)$/i, "interets"],
+    [/^(centres? d interets?|loisirs|interets?|activites?)$/i, "interets"],
     [/^permis( de conduire)?$/i, "permis"],
-    [/^(informations?( personnelles?)?|contact|coordonnées)$/i, "skip"],
+    [/^(informations?( personnelles?)?|contact|coordonnees)$/i, "skip"],
   ];
+  function normalizedHeading(line) {
+    return line
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/['’]/g, "'")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  }
   function headingOf(line) {
     const t = line.replace(/\s*:\s*$/, "").trim();
-    const h = HEADINGS.find(([re]) => re.test(t));
+    const h = HEADINGS.find(([re]) => re.test(normalizedHeading(t)));
     return h ? h[1] : null;
   }
 
@@ -2051,17 +2060,34 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     const out = [];
     let cur = null;
     const month = "(?:janv(?:ier)?|févr(?:ier)?|mars|avr(?:il)?|mai|juin|juil(?:let)?|août|sept(?:embre)?|oct(?:obre)?|nov(?:embre)?|déc(?:embre)?)\\.?";
-    const dateOnly = new RegExp(`^(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2}(?:\\s*(?:à|–|-)\\s*(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2})?$`, "i");
-    const datePart = new RegExp(`(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2}(?:\\s*(?:à|–|-)\\s*(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2})?`, "i");
+    const end = "(?:(?:19|20)\\d{2}|aujourd'hui|présent|en cours)";
+    const dateOnly = new RegExp(`^(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2}(?:\\s*(?:à|au|jusqu'à|jusqu’au|–|-)\\s*(?:de\\s+)?(?:${month}\\s+)?${end})?$`, "i");
+    const datePart = new RegExp(`(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2}(?:\\s*(?:à|au|jusqu'à|jusqu’au|–|-)\\s*(?:de\\s+)?(?:${month}\\s+)?${end})?`, "i");
+    const rolePattern = /\b(chargé|chargée|chargee|assistant|assistante|responsable|consultant|consultante|manager|directeur|directrice|développeur|developpeur|ingénieur|ingenieur|technicien|technicienne|vendeur|vendeuse|conseiller|conseillère|commercial|commerciale|chef|coordinateur|coordinatrice|stagiaire|alternant|alternante)\b/i;
+    const splitParts = text => text
+      .replace(/^\s*(?:poste|emploi|entreprise|societe|société|organisation)\s*:\s*/i, "")
+      .split(/\s*(?:[|·•]|\s[-–—]\s)\s*/)
+      .map(part => part.replace(/^[\s:–—-]+|[\s:–—-]+$/g, "").trim())
+      .filter(Boolean);
+
     ls.forEach(l => {
       if (dateOnly.test(l) && cur) {
         cur.dates = l;
       } else if (/(?:19|20)\d{2}/.test(l)) {
         const dm = l.match(datePart);
-        const poste = l.replace(dm?.[0] || "", "").replace(/[\s:–-]+$/, "").trim();
-        cur = { poste: poste || l, ent: "", dates: dm?.[0] || "", desc: [] };
+        const text = l.replace(dm?.[0] || "", "").replace(/^[\s:–—-]+|[\s:–—-]+$/g, "").trim();
+        const parts = splitParts(text);
+        cur = {
+          poste: parts[0] || text || l,
+          ent: parts.length > 1 ? parts.slice(1).join(" ") : "",
+          dates: dm?.[0] || "",
+          desc: []
+        };
         out.push(cur);
       } else if (!cur) {
+        cur = { poste: l, ent: "", dates: "", desc: [] };
+        out.push(cur);
+      } else if (cur.dates && rolePattern.test(l)) {
         cur = { poste: l, ent: "", dates: "", desc: [] };
         out.push(cur);
       } else if (!cur.ent && cur.desc.length === 0) {
@@ -2073,26 +2099,52 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     return out.map(x => ({ poste: x.poste, ent: x.ent, dates: x.dates, desc: x.desc.join("\n") }));
   }
 
-  // Formations : diplôme + année, puis l'école ; un diplôme peut tenir sur plusieurs lignes
+  // Formations : respecte l'ordre diplôme, école, année, avec les variantes courantes
   function parseFormations(ls) {
     const out = [];
     let cur = null;
-    for (const l of ls) {
-      const isYear = /^(19|20)\d{2}$/.test(l);
-      const y = l.match(/(?:19|20)\d{2}/);
-      if (cur && cur.stage === "open" && isYear) {
-        cur.annee = l; cur.stage = "ecole";
-      } else if (cur && cur.stage === "open") {
-        cur.diplome += " " + (y ? l.replace(y[0], "").trim() : l);
-        if (y) { cur.annee = y[0]; cur.stage = "ecole"; }
-      } else if (cur && cur.stage === "ecole" && !y) {
-        cur.ecole = l; cur.stage = "done";
-      } else if (y) {
-        cur = { diplome: l.replace(y[0], "").replace(/[\s·:–-]+$/, "").trim(), ecole: "", annee: y[0], stage: "ecole" };
-        out.push(cur);
+    const yearPattern = /(?:19|20)\d{2}(?:\s*(?:à|–|—|-)\s*(?:19|20)\d{2})?/;
+    const schoolPattern = /\b(?:université|universite|école|ecole|lycée|lycee|institut|centre|campus|collège|college|academy|faculté|faculte)\b/i;
+    const start = (line, year = "") => {
+      const text = year
+        ? line.replace(year, "").replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, "").trim()
+        : line;
+      const parts = text
+        .replace(/^\s*(?:diplôme|diplome|formation|école|ecole|année|annee)\s*:\s*/i, "")
+        .split(/\s*(?:[|·•]|\s[-–—]\s)\s*/)
+        .map(part => part.replace(/^[\s:–—-]+|[\s:–—-]+$/g, "").trim())
+        .filter(Boolean);
+      let diplome = parts[0] || text;
+      let ecole = "";
+      if (parts.length > 1) {
+        if (schoolPattern.test(parts[0])) {
+          ecole = parts[0];
+          diplome = parts.slice(1).join(" ");
+        } else {
+          ecole = parts.slice(1).join(" ");
+        }
+      }
+      cur = { diplome, ecole, annee: year };
+      out.push(cur);
+    };
+
+    for (const line of ls) {
+      const year = line.match(yearPattern)?.[0] || "";
+      const text = year
+        ? line.replace(year, "").replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, "").trim()
+        : "";
+      if (year && cur && !cur.annee && (!text || /^(?:année|annee)\s*:?\s*$/i.test(text))) {
+        cur.annee = year;
+      } else if (year) {
+        start(line, year);
+      } else if (!cur) {
+        start(line);
+      } else if (!cur.ecole && cur.diplome) {
+        cur.ecole = line.replace(/^\s*(?:école|ecole|université|universite)\s*:\s*/i, "").trim();
+      } else if (cur.ecole) {
+        start(line);
       } else {
-        cur = { diplome: l, ecole: "", annee: "", stage: "open" };
-        out.push(cur);
+        cur.diplome += " " + line;
       }
     }
     return out.map(({ diplome, ecole, annee }) => ({ diplome, ecole, annee }));
@@ -2100,39 +2152,71 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
 
   // Répartit le texte brut dans les champs du formulaire
   function parseCV(text) {
-    const L = text.replace(/\r/g, "").split("\n").map(s => s.trim()).filter(Boolean);
-    const out = { prenom: "", nom: "", titre: "", email: "", tel: "", adresse: "", ville: "", profil: "", exps: [], formations: [], competences: "", langues: "", permis: "", centresInteret: "" };
+    const source = String(text || "").replace(/\r/g, "").replace(/\u00a0/g, " ");
+    const L = source.split("\n").map(s => s.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+    const out = { prenom: "", nom: "", titre: "", email: "", tel: "", adresse: "", ville: "", web: "", profil: "", exps: [], formations: [], competences: "", langues: "", permis: "", centresInteret: "" };
 
-    const email = text.match(/[\w.+-]+@[\w-]+\.[\w.]+/);
-    const phone = text.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/);
+    const email = source.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/);
+    const phone = source.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/);
+    const web = source.match(/(?:https?:\/\/|www\.|(?:linkedin\.com|github\.com|portfolio\.)\S+)/i);
     if (email) out.email = email[0];
     if (phone) out.tel = phone[0];
-    const cityIndex = L.findIndex(line => /^\d{5}\s+\D/.test(line));
+    if (web) out.web = web[0].replace(/[),;]+$/, "");
+
+    const cityIndex = L.findIndex(line => /^\d{5}\s+\D/.test(line) || /^\D+\s+\d{5}$/.test(line));
     if (cityIndex >= 0) {
-      out.ville = L[cityIndex];
+      out.ville = L[cityIndex].replace(/^\d{5}\s*|[\s,]+\d{5}$/g, "").replace(/^[,\s-]+|[,\s-]+$/g, "").trim();
       const previousLine = L[cityIndex - 1] || "";
-      if (/^\d/.test(previousLine) || /\b(rue|avenue|av\.|boulevard|bd|chemin|impasse|route|place|allée|residence|résidence)\b/i.test(previousLine)) {
+      if (/^\d/.test(previousLine) || /\b(rue|avenue|av\.|boulevard|bd|chemin|impasse|route|place|allée|residence|résidence|quai)\b/i.test(previousLine)) {
         out.adresse = previousLine;
       }
     }
 
-    const words = (L[0] || "").split(/\s+/).filter(Boolean);
+    const labeled = (label, fallback = "") => {
+      const line = L.find(item => new RegExp(`^${label}\\s*:`, "i").test(item));
+      return line ? line.replace(new RegExp(`^${label}\\s*:\\s*`, "i"), "").trim() : fallback;
+    };
+    const labeledNom = labeled("nom");
+    const labeledPrenom = labeled("prénom") || labeled("prenom");
+    const nameLine = labeledPrenom && labeledNom
+      ? `${labeledPrenom} ${labeledNom}`
+      : labeledNom || labeledPrenom;
+    const titlePattern = /\b(chargé|chargée|chargee|assistant|assistante|responsable|consultant|consultante|manager|directeur|directrice|développeur|developpeur|ingénieur|ingenieur|technicien|technicienne|vendeur|vendeuse|conseiller|conseillère|commercial|commerciale|chef|coordinateur|coordinatrice|stagiaire|alternant|alternante)\b/i;
+    const isContact = line => /@|(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}|(?:https?:\/\/|www\.|linkedin\.com|github\.com)/i.test(line);
+    const isAddress = line => /^\d{5}\s+\D|^\D+\s+\d{5}$|^\d+\s+(?:rue|avenue|av\.|boulevard|bd|chemin|impasse|route|place|allée|residence|résidence|quai)\b/i.test(line);
+    const firstHeading = L.findIndex(line => headingOf(line));
+    const headerEnd = firstHeading >= 0 ? firstHeading : L.length;
+    const header = L.slice(0, headerEnd);
+    const nameIndex = header.findIndex(line => !isContact(line) && !isAddress(line) && !titlePattern.test(line)
+      && !/^(?:nom|prénom|prenom|titre|adresse|ville)\s*:/i.test(line)
+      && line.split(/\s+/).length <= 5);
+    const name = nameLine || (nameIndex >= 0 ? header[nameIndex] : "");
+    const words = name.split(/\s+/).filter(Boolean);
     if (words.length > 1) { out.nom = words.pop(); out.prenom = words.join(" "); }
-    else out.nom = L[0] || "";
+    else out.nom = name;
 
-    let i = 1;
-    if (L[1] && !headingOf(L[1]) && !/@|\d{2}[\s.]\d{2}[\s.]\d{2}/.test(L[1])) { out.titre = L[1]; i = 2; }
+    const titleIndex = nameIndex >= 0
+      ? header.findIndex((line, index) => index > nameIndex && !isContact(line) && !isAddress(line) && line !== name)
+      : -1;
+    out.titre = labeled("titre") || (titleIndex >= 0 ? header[titleIndex] : "");
+    out.adresse = labeled("adresse") || out.adresse;
+    out.ville = labeled("ville") || out.ville;
+    let i = titleIndex >= 0 ? titleIndex + 1 : nameIndex >= 0 ? nameIndex + 1 : 0;
 
-    const sec = { profil: [], exp: [], edu: [], skills: [], langues: [], permis: [], interets: [], skip: [] };
+    const sec = { profil: [], exp: [], edu: [], skills: [], langues: [], permis: [], interets: [], skip: [], other: [] };
     let cur = "profil";
     for (const l of L.slice(i)) {
+      if (isContact(l) || isAddress(l)
+        || /^(nom|prénom|prenom|titre|adresse|ville|email|tél|tel|téléphone|telephone|linkedin|portfolio)\s*:/i.test(l)) continue;
       const h = headingOf(l);
       if (h) { cur = h; continue; }
       if (/^permis/i.test(l)) { sec.permis.push(l); continue; }
-      sec[cur].push(l);
+      if (cur === "skip") continue;
+      if (sec[cur]) sec[cur].push(l);
+      else sec.other.push(l);
     }
 
-    out.profil = sec.profil.join("\n");
+    out.profil = [...sec.profil, ...sec.other].join("\n");
     out.exps = parseExperiences(sec.exp);
     out.formations = parseFormations(sec.edu);
     out.competences = sec.skills.join(", ");
