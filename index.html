@@ -73,7 +73,8 @@
   .doc[data-layout=barre] .main .item { position: relative; margin: 0 0 18px 5px; padding: 0 0 1px 18px; border-left: 1px solid #dfe4ec; }
   .doc[data-layout=barre] .main .item::before { content: ""; position: absolute; left: -5px; top: 4px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .doc[data-layout=barre] .main .item b { font-size: 13px; }
-  .doc[data-layout=barre] .main .meta { display: inline-block; border-radius: 999px; background: var(--tint); padding: 3px 8px; font-size: 10px; }
+  .doc[data-layout=barre] .main .ih b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .doc[data-layout=barre] .main .meta { flex: 0 0 auto; max-width: 46%; white-space: normal; text-align: right; overflow-wrap: anywhere; display: inline-block; border-radius: 999px; background: var(--tint); padding: 3px 8px; font-size: 10px; }
   .doc[data-layout=barre] .main .org { margin-top: 3px; font-size: 11.5px; }
   .doc[data-layout=barre] .main .desc { margin-top: 5px; padding-left: 14px; font-size: 11.5px; }
 
@@ -400,12 +401,9 @@
     .doc { box-sizing: border-box; box-shadow: none; width: 100%; max-width: none; min-height: 0; padding: 14mm 15mm; margin: 0 !important; }
     .doc[data-layout=bandeau] .hd { margin: -14mm -15mm 20px; padding: 14mm 15mm; }
     .doc[data-layout=degrade] .hd { margin: -14mm -15mm 20px; padding: 14mm 15mm; }
-    .doc[data-layout=barre] { position: relative; box-sizing: border-box; width: 210mm; height: 297mm; min-height: 0; padding: 0; overflow: hidden; }
-    .doc[data-layout=barre] .wrap { position: absolute; top: 0; left: 0; display: flex; flex-direction: row; align-items: stretch; width: 100%; height: var(--print-content-height, auto); margin: 0; min-height: 0; transform: scale(var(--print-scale, 1)); transform-origin: top left; }
-    .doc[data-layout=barre] .side { box-sizing: border-box; width: 270px; height: calc(1122.5px / var(--print-scale, 1)); flex: 0 0 270px; overflow: visible; padding: 42px 25px 34px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-    .doc[data-layout=barre] .side-head { margin-bottom: 36px; }
-    .doc[data-layout=barre] .side .photo { width: 138px; height: 138px; }
-    .doc[data-layout=barre] .main { box-sizing: border-box; flex: 1 1 auto; min-width: 0; padding: 48px 39px 40px; }
+    .doc[data-layout=barre]:not(.imported) { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .doc[data-layout=barre]:not(.imported) .wrap { min-height: 296.8mm; }
+    .doc[data-layout=barre]:not(.imported) .item { break-inside: avoid; }
     .doc.imported.pdf { padding: 0 !important; }
     .pdf-page { box-shadow: none; margin: 0; page-break-after: always; }
     .pdf-page:last-child { page-break-after: auto; }
@@ -585,6 +583,34 @@
     .container-fluid.py-3 { padding-top: 0 !important; padding-bottom: 0 !important; }
     .preview-scroll { padding: 0 !important; }
     .preview-column .doc { border: 0; border-radius: 0; box-shadow: none; }
+  }
+
+  /* A4 : la même géométrie pour la mesure et l'impression, sans transform. */
+  .doc[data-layout=barre][data-document=cv].a4-layout { box-sizing: border-box; width: 210mm !important; max-width: none !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .wrap { position: static; display: flex; flex-direction: row; align-items: stretch; width: 100%; height: auto; margin: 0; transform: none; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side { box-sizing: border-box; width: 245px; flex: 0 0 245px; min-width: 0; height: auto; padding: calc(32px * var(--print-density, 1)) 20px; overflow: hidden; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: calc(36px * var(--print-density, 1)) 27px calc(30px * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side-head { margin-bottom: calc(25px * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side .photo { width: 120px; height: 120px; margin-bottom: calc(16px * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side .name { font-size: 24px; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side .contact-row { font-size: 12px; gap: 8px; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side h3, .doc[data-layout=barre][data-document=cv].a4-layout .main .sec h3 { font-size: 12px; letter-spacing: .10em; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .side .sec { margin-bottom: calc(22px * var(--cv-spacing, 1) * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .sec { margin-bottom: calc(16px * var(--cv-spacing, 1) * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .sec h3 { margin-bottom: calc(12px * var(--cv-spacing, 1) * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .item { margin-bottom: calc(14px * var(--cv-spacing, 1) * var(--print-density, 1)); padding-left: 13px; line-height: calc(1.2 + .25 * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .ih { gap: 8px; min-width: 0; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .ih b { flex: 1 1 auto; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .meta { flex: 0 0 auto; max-width: 46%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .org { font-size: 12px; margin-top: calc(3px * var(--print-density, 1)); overflow-wrap: anywhere; }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .desc { font-size: 12px; line-height: calc(1.15 + .35 * var(--print-density, 1)); margin-top: calc(4px * var(--cv-spacing, 1) * var(--print-density, 1)); }
+  .doc[data-layout=barre][data-document=cv].a4-layout .main .profil { overflow-wrap: anywhere; }
+  @media screen {
+    .doc[data-layout=barre][data-document=cv].a4-layout .wrap { min-height: 0; }
+  }
+  @media print {
+    .doc[data-layout=barre][data-document=cv].a4-layout .wrap { min-height: 296.8mm; }
+    .doc[data-layout=barre][data-document=cv].a4-layout.a4-measure .wrap { min-height: 0; }
   }
 </style>
 </head>
@@ -1450,17 +1476,10 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
       if (header) header.style.cssText += ";display:flex;flex-direction:row;align-items:center;margin:-14mm -15mm 20px;padding:14mm 15mm";
     }
     if (layout === "barre") {
+      measure.classList.add("a4-layout", "a4-measure");
       measure.style.setProperty("padding", "0", "important");
-      const wrap = measure.querySelector(".wrap");
-      if (wrap) wrap.style.cssText += `;position:static;display:flex;flex-direction:row;align-items:stretch;width:794px;height:auto;min-height:${A4_PAGE_HEIGHT}px;margin:0;transform:none`;
-      const side = measure.querySelector(".side");
-      if (side) side.style.cssText += `;box-sizing:border-box;width:270px;height:auto;min-height:${A4_PAGE_HEIGHT}px;flex:0 0 270px;overflow:visible;padding:42px 25px 34px`;
-      const sideHead = measure.querySelector(".side-head");
-      if (sideHead) sideHead.style.marginBottom = "calc(36px * var(--cv-spacing, 1))";
-      const photo = measure.querySelector(".side .photo");
-      if (photo) photo.style.cssText += ";width:138px;height:138px";
-      const main = measure.querySelector(".main");
-      if (main) main.style.cssText += ";box-sizing:border-box;flex:1 1 auto;min-width:0;height:auto;min-height:0;padding:48px 39px 40px";
+      measure.style.setProperty("min-height", "0", "important");
+      measure.style.setProperty("--print-density", "1");
     }
     document.body.appendChild(measure);
     const height = measure.getBoundingClientRect().height;
@@ -2074,12 +2093,97 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     }
   }
 
+  // Récupère une image de portrait probable : image de taille suffisante,
+  // proche de l'en-tête, pas un pictogramme ni un fond de page.
+  async function pdfPortrait(page) {
+    const ops = await page.getOperatorList();
+    const vp = page.getViewport({ scale: 1 });
+    const O = pdfjsLib.OPS, U = pdfjsLib.Util;
+    let matrix = [1, 0, 0, 1, 0, 0];
+    const stack = [], candidates = [];
+    for (let i = 0; i < ops.fnArray.length; i++) {
+      const op = ops.fnArray[i], args = ops.argsArray[i] || [];
+      if (op === O.save || op === O.paintFormXObjectBegin) {
+        stack.push(matrix.slice());
+        if (op === O.paintFormXObjectBegin && args[0]) matrix = U.transform(matrix, args[0]);
+      } else if (op === O.restore || op === O.paintFormXObjectEnd) {
+        matrix = stack.pop() || matrix;
+      } else if (op === O.transform) {
+        matrix = U.transform(matrix, args);
+      } else if (op === O.paintImageXObject || op === O.paintInlineImageXObject || op === O.paintJpegXObject) {
+        const transform = U.transform(vp.transform, matrix);
+        const points = [[0,0],[1,0],[0,1],[1,1]].map(([x,y]) => [transform[0]*x + transform[2]*y + transform[4], transform[1]*x + transform[3]*y + transform[5]]);
+        const x = Math.min(...points.map(p => p[0])), y = Math.min(...points.map(p => p[1]));
+        const w = Math.max(...points.map(p => p[0])) - x, h = Math.max(...points.map(p => p[1])) - y;
+        if (w < 40 || h < 40 || w > vp.width * .42 || h > vp.height * .32 ||
+            y < -4 || y > vp.height * .35 || w / h < .52 || w / h > 1.65) continue;
+        let img = args[0];
+        if (typeof img === "string") {
+          const id = img, objects = id.startsWith("g_") ? page.commonObjs : page.objs;
+          // getOperatorList can be fulfilled before asynchronous image decoding.
+          img = await new Promise(resolve => {
+            const timer = setTimeout(() => resolve(null), 1500);
+            try { objects.get(id, obj => { clearTimeout(timer); resolve(obj); }); }
+            catch (_) { clearTimeout(timer); resolve(null); }
+          });
+        }
+        if (!img || img.width < 100 || img.height < 100) continue;
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width; canvas.height = img.height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        try {
+          if (img.bitmap) ctx.drawImage(img.bitmap, 0, 0);
+          else if (img.data) {
+            const data = img.data, pixels = img.width * img.height, dest = ctx.createImageData(img.width, img.height);
+            if (data.length === pixels * 4) dest.data.set(data);
+            else if (data.length === pixels * 3) {
+              for (let j = 0, k = 0; j < data.length; j += 3, k += 4) {
+                dest.data[k] = data[j]; dest.data[k+1] = data[j+1]; dest.data[k+2] = data[j+2]; dest.data[k+3] = 255;
+              }
+            } else continue;
+            ctx.putImageData(dest, 0, 0);
+          } else continue;
+          const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          let total=0, mean=0, square=0, colorful=0;
+          for (let j=0;j<px.length;j+=4*13) {
+            if (px[j+3] < 128) continue;
+            const r=px[j], g=px[j+1], b=px[j+2], lum=(r+g+b)/3;
+            total++; mean+=lum; square+=lum*lum;
+            if (Math.max(r,g,b)-Math.min(r,g,b)>18) colorful++;
+          }
+          if (!total) continue;
+          const variance = square/total - (mean/total)**2;
+          if (variance < 100) continue;
+          // Les photos colorées et détaillées sont privilégiées par rapport
+          // aux ombres circulaires, y compris si celles-ci sont plus grandes.
+          const score = Math.log2(img.width*img.height) + 10*colorful/total
+            + Math.min(5, Math.sqrt(variance)/20) - 6*y/vp.height;
+          candidates.push({ score, canvas });
+        } catch (_) { /* format d'image non pris en charge */ }
+      }
+    }
+    candidates.sort((a,b) => b.score-a.score);
+    if (!candidates.length) return "";
+    const source = candidates[0].canvas;
+    const result = document.createElement("canvas");
+    const scale = Math.min(1, 600/Math.max(source.width, source.height));
+    result.width = Math.round(source.width*scale); result.height = Math.round(source.height*scale);
+    const ctx = result.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0,0,result.width,result.height);
+    ctx.drawImage(source,0,0,result.width,result.height);
+    return result.toDataURL("image/jpeg", .91);
+  }
+
   // Chaque page est rendue en image fidèle, avec le texte éditable posé par-dessus
   async function renderPdfPages(buf) {
     const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
     const wrap = document.createElement("div");
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n);
+      if (n === 1) {
+        try { wrap.dataset.cvPhoto = await pdfPortrait(page); }
+        catch (err) { console.warn("Photo non récupérée :", err); }
+      }
       const base = page.getViewport({ scale: 1 });
       const vp = page.getViewport({ scale: 794 / base.width });
       const pg = document.createElement("div");
@@ -2536,6 +2640,7 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     const nExp = parsed.exps.length, nForm = parsed.formations.length;
     const note = $("import-note");
     note.textContent = `Importé : ${nExp} expérience(s), ${nForm} formation(s) repérée(s). ` +
+      (kind === "pdf" ? (parsed.photo ? "Photo récupérée. " : "Aucune photo reconnue automatiquement. Vous pouvez en ajouter une dans le formulaire. ") : "") +
       "Le document importé reste affiché. Vérifiez les champs extraits avant d’appliquer le modèle de l’application.";
     note.classList.remove("d-none");
   }
@@ -2612,7 +2717,11 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
         if (!window.pdfjsLib) throw new Error("pdf.js non chargé");
         const text = await pdfPlainText(buf.slice(0), true);
         const node = await renderPdfPages(buf.slice(0));
-        showImported(parseCV(text), node, "pdf");
+        const parsed = parseCV(text);
+        // Ne pas conserver une photo issue d'un CV précédent.
+        parsed.photo = node.dataset.cvPhoto || "";
+        delete node.dataset.cvPhoto;
+        showImported(parsed, node, "pdf");
       } else if (ext === "docx") {
         if (!window.mammoth) throw new Error("mammoth non chargé");
         const text = (await mammoth.extractRawText({ arrayBuffer: buf.slice(0) })).value;
@@ -3035,44 +3144,38 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
   function preparePrintLayout() {
     const doc = $("doc-cv");
     if (doc.classList.contains("d-none") || state.style.layout !== "barre" || importedEl) return;
-
-    let wrap = doc.querySelector(".wrap");
-    let side = doc.querySelector(".side");
-    let main = doc.querySelector(".main");
     const measure = doc.cloneNode(true);
     measure.removeAttribute("id");
-    measure.style.cssText = "position:absolute;left:-10000px;top:0;width:794px;max-width:none;min-height:0;height:auto;margin:0;padding:0;box-shadow:none;visibility:hidden";
-    wrap = measure.querySelector(".wrap");
-    wrap.style.cssText += ";position:static;display:flex;flex-direction:row;align-items:stretch;width:794px;height:auto;min-height:0;margin:0;transform:none";
-    side = measure.querySelector(".side");
-    side.style.cssText += ";box-sizing:border-box;width:270px;height:auto;min-height:0;flex:0 0 270px;overflow:visible;padding:42px 25px 34px;align-self:flex-start";
-    measure.querySelector(".side-head").style.marginBottom = "36px";
-    const photo = measure.querySelector(".side .photo");
-    if (photo) photo.style.cssText += ";width:138px;height:138px";
-    main = measure.querySelector(".main");
-    main.style.cssText += ";box-sizing:border-box;flex:1 1 auto;min-width:0;height:auto;min-height:0;padding:48px 39px 40px";
+    measure.classList.add("a4-layout", "a4-measure");
+    measure.style.setProperty("position", "absolute");
+    measure.style.setProperty("left", "-10000px");
+    measure.style.setProperty("top", "0");
+    measure.style.setProperty("visibility", "hidden");
     document.body.appendChild(measure);
-
-    const sideContentHeight = Math.max(0, ...Array.from(side.children, child => child.offsetTop + child.offsetHeight))
-      + parseFloat(getComputedStyle(side).paddingBottom);
-    const contentHeight = Math.max(wrap.getBoundingClientRect().height, main.scrollHeight, sideContentHeight);
+    let density = 1;
+    // On resserre uniquement les espaces verticaux, sans écraser la largeur.
+    // Les CV très longs restent imprimables sur plusieurs pages.
+    for (const candidate of [1, .9, .8, .7, .6, .5, .4]) {
+      density = candidate;
+      measure.style.setProperty("--print-density", String(density));
+      if (measure.querySelector(".wrap").getBoundingClientRect().height <= 1120) break;
+    }
     measure.remove();
-
-    const a4Height = 1122.5;
-    const printScale = Math.min(1, (a4Height - 14) / contentHeight);
-    doc.style.setProperty("--print-scale", printScale.toFixed(4));
-    doc.style.setProperty("--print-content-height", `${contentHeight}px`);
+    doc.style.setProperty("--print-density", String(density));
+    doc.classList.add("a4-layout");
   }
 
-  $("btn-print").addEventListener("click", () => {
+  $("btn-print").addEventListener("click", async () => {
     if (!$("pane-aide").classList.contains("d-none")) setTab(lastDocumentTab);
+    if (document.fonts?.ready) await document.fonts.ready;
+    await Promise.all(Array.from($("doc-cv").querySelectorAll("img"), img => img.decode?.().catch(() => {}) || Promise.resolve()));
     preparePrintLayout();
     window.print();
   });
   window.addEventListener("beforeprint", preparePrintLayout);
   window.addEventListener("afterprint", () => {
-    $("doc-cv").style.removeProperty("--print-scale");
-    $("doc-cv").style.removeProperty("--print-content-height");
+    $("doc-cv").classList.remove("a4-layout");
+    $("doc-cv").style.removeProperty("--print-density");
   });
 
   window.addEventListener("appinstalled", () => {
