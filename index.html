@@ -646,7 +646,7 @@
               <label class="btn btn-outline-primary" for="s-import"><i class="bi bi-folder2-open me-1" aria-hidden="true"></i>Choisir un fichier</label>
               <span class="file-picker-hint" aria-hidden="true">PDF ou document Word</span>
             </div>
-            <div class="form-text">PDF, Word (.docx) ou .doc. Le contenu est repris dans le modèle choisi; vous pouvez aussi consulter la mise en page d'origine.</div>
+            <div class="form-text">PDF, Word (.docx) ou .doc. Le document importé s’affiche d’abord. Vous pouvez ensuite appliquer le modèle de l’application.</div>
             <div id="import-note" class="alert alert-info d-none small mt-2 mb-0" aria-live="polite"></div>
           </div>
         </div>
@@ -1056,7 +1056,7 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
           </div>
           <div class="accordion-item">
             <h4 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq-import" aria-expanded="false" aria-controls="faq-import">Puis-je importer un CV ou une lettre ?</button></h4>
-            <div id="faq-import" class="accordion-collapse collapse" data-bs-parent="#help-faq"><div class="accordion-body">Oui. Après l’import d’un CV PDF ou Word, les informations reconnues s’affichent immédiatement dans le modèle choisi. Le bouton « Voir la mise en page d’origine » permet de consulter le document source; modifier un champ applique le modèle de l’application. Pour une lettre, les rubriques reconnues sont transférées dans le modèle de lettre. La mise en page d’origine de la lettre n’est pas reprise; relisez et corrigez les champs. Les PDF scannés sans texte sélectionnable ne peuvent pas être analysés.</div></div>
+            <div id="faq-import" class="accordion-collapse collapse" data-bs-parent="#help-faq"><div class="accordion-body">Oui. Après l’import d’un CV PDF ou Word, le document source s’affiche en premier. Vérifiez les informations reconnues puis utilisez « Appliquer le modèle de l’application ». Vous pouvez retrouver le document source avec « Voir la mise en page d’origine » ; modifier un champ applique aussi le modèle. Pour une lettre, les rubriques reconnues sont transférées dans le modèle de lettre. La mise en page d’origine de la lettre n’est pas reprise; relisez et corrigez les champs. Les PDF scannés sans texte sélectionnable ne peuvent pas être analysés.</div></div>
           </div>
           <div class="accordion-item">
             <h4 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq-gemini" aria-expanded="false" aria-controls="faq-gemini">Comment utiliser Gemini avec l’application ?</button></h4>
@@ -1972,16 +1972,101 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     $("import-note").classList.add("d-none");
   }
 
-  // Texte brut d'un PDF, ligne par ligne
-  async function pdfPlainText(buf) {
-    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-    let out = "";
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const content = await (await pdf.getPage(i)).getTextContent();
-      content.items.forEach(it => { out += it.str + (it.hasEOL ? "\n" : " "); });
-      out += "\n";
+  // Reconstitue les lignes selon leurs positions visuelles (et non l'ordre interne du PDF).
+  function pdfReadingOrder(items, pageWidth, detectColumns = false) {
+    const fragments = items.filter(item => item.str && item.str.trim() && Number.isFinite(item.x) && Number.isFinite(item.y))
+      .map(item => ({ ...item, height: Math.max(1, item.height || 10), width: Math.max(0, item.width || 0) }))
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const rows = [];
+    for (const item of fragments) {
+      const row = rows[rows.length - 1];
+      if (row && Math.abs(item.y - row.y) <= Math.max(2, Math.min(row.height, item.height) * 0.27)) {
+        row.items.push(item);
+      } else {
+        rows.push({ y: item.y, height: item.height, items: [item] });
+      }
     }
-    return out;
+    function line(parts) {
+      const sorted = parts.slice().sort((a, b) => a.x - b.x);
+      let result = "", right = -Infinity, lastHeight = 10;
+      for (const part of sorted) {
+        const word = part.str.replace(/\u00a0/g, " ");
+        const gap = part.x - right;
+        if (result && !/\s$/.test(result) && !/^\s/.test(word) &&
+            (gap > Math.min(lastHeight, part.height) * 0.13)) result += " ";
+        result += word;
+        right = Math.max(right, part.x + part.width);
+        lastHeight = part.height;
+      }
+      return result.replace(/[ \t]+/g, " ").trim();
+    }
+    const normal = () => rows.map(row => line(row.items)).filter(Boolean);
+    if (!detectColumns || rows.length < 6) return normal();
+
+    // Un CV à deux colonnes possède des rubriques de part et d'autre d'une gouttière.
+    // Ne pas confondre les dates alignées à droite avec une seconde colonne.
+    let best = null;
+    const margin = Math.max(3, pageWidth * 0.008);
+    for (let x = pageWidth * 0.23; x < pageWidth * 0.77; x += pageWidth * 0.01) {
+      let leftHeadings = 0, rightHeadings = 0, paired = 0, crossed = 0;
+      const leftRows = [], rightRows = [];
+      const split = rows.map(row => {
+        const left = row.items.filter(p => p.x + p.width <= x - margin);
+        const right = row.items.filter(p => p.x >= x + margin);
+        const crossing = row.items.length - left.length - right.length;
+        if (crossing) crossed++;
+        if (left.length && right.length && !crossing) paired++;
+        if (left.length && !crossing) leftRows.push(row.y);
+        if (right.length && !crossing) rightRows.push(row.y);
+        if (!crossing && headingOf(line(left))) leftHeadings++;
+        if (!crossing && headingOf(line(right))) rightHeadings++;
+        return { row, left, right, crossing };
+      });
+      if (!leftHeadings || !rightHeadings || leftRows.length < 3 || rightRows.length < 3 || crossed > rows.length * 0.22) continue;
+      const overlap = Math.min(leftRows.at(-1), rightRows.at(-1)) - Math.max(leftRows[0], rightRows[0]);
+      const shortest = Math.min(leftRows.at(-1) - leftRows[0], rightRows.at(-1) - rightRows[0]);
+      if (overlap < Math.max(12, shortest * 0.25)) continue;
+      const score = (leftHeadings + rightHeadings) * 3 + paired - crossed * 3;
+      if (!best || score > best.score) best = { x, score, split };
+    }
+    if (!best) return normal();
+    const left = [], right = [], result = [];
+    const flush = () => { result.push(...left, ...right); left.length = right.length = 0; };
+    for (const group of best.split) {
+      if (group.crossing) {
+        // Une ligne qui traverse la gouttière est un élément commun (en-tête, pied...).
+        // Les petits fragments près de la gouttière restent dans leur colonne.
+        const trulySpans = group.row.items.some(p => p.x < best.x - margin && p.x + p.width > best.x + margin);
+        if (trulySpans) { flush(); result.push(line(group.row.items)); continue; }
+        group.left = group.row.items.filter(p => p.x < best.x);
+        group.right = group.row.items.filter(p => p.x >= best.x);
+      }
+      const l = line(group.left), r = line(group.right);
+      if (l) left.push(l);
+      if (r) right.push(r);
+    }
+    flush();
+    return result;
+  }
+
+  async function pdfPlainText(buf, detectColumns = false) {
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    const pages = [];
+    try {
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const viewport = page.getViewport({ scale: 1 });
+        const content = await page.getTextContent();
+        const items = content.items.filter(it => typeof it.str === "string" && it.transform).map(it => {
+          const t = pdfjsLib.Util.transform(viewport.transform, it.transform);
+          return { str: it.str, x: t[4], y: t[5], width: it.width, height: Math.hypot(t[2], t[3]) };
+        });
+        pages.push(pdfReadingOrder(items, viewport.width, detectColumns).join("\n"));
+      }
+      return pages.join("\n");
+    } finally {
+      await pdf.destroy();
+    }
   }
 
   // Chaque page est rendue en image fidèle, avec le texte éditable posé par-dessus
@@ -2158,14 +2243,14 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
 
     const email = source.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/);
     const phone = source.match(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/);
-    const web = source.match(/(?:https?:\/\/|www\.|(?:linkedin\.com|github\.com|portfolio\.)\S+)/i);
+    const web = source.match(/(?:https?:\/\/|www\.|linkedin\.com\/|github\.com\/|portfolio\.)[^\s<>]+/i);
     if (email) out.email = email[0];
     if (phone) out.tel = phone[0];
     if (web) out.web = web[0].replace(/[),;]+$/, "");
 
     const cityIndex = L.findIndex(line => /^\d{5}\s+\D/.test(line) || /^\D+\s+\d{5}$/.test(line));
     if (cityIndex >= 0) {
-      out.ville = L[cityIndex].replace(/^\d{5}\s*|[\s,]+\d{5}$/g, "").replace(/^[,\s-]+|[,\s-]+$/g, "").trim();
+      out.ville = L[cityIndex];
       const previousLine = L[cityIndex - 1] || "";
       if (/^\d/.test(previousLine) || /\b(rue|avenue|av\.|boulevard|bd|chemin|impasse|route|place|allée|residence|résidence|quai)\b/i.test(previousLine)) {
         out.adresse = previousLine;
@@ -2350,15 +2435,23 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     if (kind === "docx") prepareImportedEditable(node);
     const doc = $("doc-cv");
     doc.innerHTML = "";
-    doc.classList.remove("imported", "pdf");
+    importedEl = node;
+    doc.classList.add("imported");
+    doc.classList.toggle("pdf", kind === "pdf");
+    doc.appendChild(node);
     $("import-tools").classList.remove("d-none");
+    $("pdf-tools").classList.toggle("d-none", kind !== "pdf");
+    $("btn-toggle-import-view").textContent = "Appliquer le modèle de l’application";
+    $("import-view-hint").textContent = kind === "pdf"
+      ? "Le PDF est affiché avec sa mise en page d’origine. Vérifiez le texte extrait avant d’appliquer le modèle."
+      : "Le document Word est affiché. Sa mise en page peut différer de Word. Vérifiez les champs extraits.";
     setTab("cv");
     update();
 
     const nExp = parsed.exps.length, nForm = parsed.formations.length;
     const note = $("import-note");
-    note.textContent = `Importé : ${nExp} expérience(s), ${nForm} formation(s). ` +
-      "Le modèle choisi est appliqué immédiatement. Utilisez « Voir la mise en page d'origine » pour retrouver le document source.";
+    note.textContent = `Importé : ${nExp} expérience(s), ${nForm} formation(s) repérée(s). ` +
+      "Le document importé reste affiché. Vérifiez les champs extraits avant d’appliquer le modèle de l’application.";
     note.classList.remove("d-none");
   }
 
@@ -2432,7 +2525,7 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
       const buf = await file.arrayBuffer();
       if (ext === "pdf") {
         if (!window.pdfjsLib) throw new Error("pdf.js non chargé");
-        const text = await pdfPlainText(buf.slice(0));
+        const text = await pdfPlainText(buf.slice(0), true);
         const node = await renderPdfPages(buf.slice(0));
         showImported(parseCV(text), node, "pdf");
       } else if (ext === "docx") {
