@@ -1,0 +1,19 @@
+name: Test CV A4
+on:
+  push:
+    branches: [test-cv-print]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright bootstrap@5.3.3
+      - run: |
+          python3 -m http.server 8765 &
+          node test-print.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-a4-print
+          path: test-print.pdf
