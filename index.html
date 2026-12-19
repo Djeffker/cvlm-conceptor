@@ -2031,7 +2031,12 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     }
     if (!best) return normal();
     const left = [], right = [], result = [];
-    const flush = () => { result.push(...left, ...right); left.length = right.length = 0; };
+    const hasContact = lines => lines.some(t => headingOf(t) === "skip" || /[\w.+-]+@[\w-]+\.[\w.-]+/.test(t));
+    const flush = () => {
+      if (!hasContact(left) && hasContact(right)) result.push(...right, ...left);
+      else result.push(...left, ...right);
+      left.length = right.length = 0;
+    };
     for (const group of best.split) {
       if (group.crossing) {
         // Une ligne qui traverse la gouttière est un élément commun (en-tête, pied...).
@@ -2135,9 +2140,33 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
       .trim();
   }
   function headingOf(line) {
-    const t = line.replace(/\s*:\s*$/, "").trim();
-    const h = HEADINGS.find(([re]) => re.test(normalizedHeading(t)));
+    const t = normalizedHeading(String(line || ""));
+    if (!t) return null;
+    // Le PDF imprimé peut restituer les interlettrages CSS sous forme d'espaces.
+    // On compare aussi sans espaces, exclusivement à la liste de titres connus.
+    const compact = t.replace(/\s+/g, "");
+    const h = HEADINGS.find(([re]) => re.test(t) || new RegExp(re.source.replace(/ /g, ""), "i").test(compact));
     return h ? h[1] : null;
+  }
+
+  function cleanCVLine(line) {
+    return line.replace(/[\uE000-\uF8FF\uFFFD\u200B-\u200F\uFEFF\u0000-\u0008]/g, "")
+      .replace(/^[\s□�]+/, "").replace(/[ \t]+/g, " ").trim();
+  }
+
+  function cvTextLines(text) {
+    const raw = String(text || "").replace(/\r/g, "").replace(/\u00a0/g, " ").split("\n").map(cleanCVLine).filter(Boolean);
+    const result = [];
+    for (let i = 0; i < raw.length; i++) {
+      const current = raw[i], next = raw[i + 1];
+      if (next && !headingOf(current) && !headingOf(next) &&
+          current === current.toUpperCase() && next === next.toUpperCase() &&
+          headingOf(current + " " + next)) {
+        result.push(current + " " + next);
+        i++;
+      } else result.push(current);
+    }
+    return result;
   }
 
   // Les dates seules complètent l'expérience précédente au lieu de créer un faux poste.
@@ -2148,17 +2177,20 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     const end = "(?:(?:19|20)\\d{2}|aujourd'hui|présent|en cours)";
     const dateOnly = new RegExp(`^(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2}(?:\\s*(?:à|au|jusqu'à|jusqu’au|–|-)\\s*(?:de\\s+)?(?:${month}\\s+)?${end})?$`, "i");
     const datePart = new RegExp(`(?:de\\s+)?(?:${month}\\s+)?(?:19|20)\\d{2}(?:\\s*(?:à|au|jusqu'à|jusqu’au|–|-)\\s*(?:de\\s+)?(?:${month}\\s+)?${end})?`, "i");
-    const rolePattern = /\b(chargé|chargée|chargee|assistant|assistante|responsable|consultant|consultante|manager|directeur|directrice|développeur|developpeur|ingénieur|ingenieur|technicien|technicienne|vendeur|vendeuse|conseiller|conseillère|commercial|commerciale|chef|coordinateur|coordinatrice|stagiaire|alternant|alternante)\b/i;
+    const rolePattern = /\b(chargé|chargée|chargee|assistant|assistante|responsable|consultant|consultante|manager|directeur|directrice|développeur|developpeur|ingénieur|ingenieur|technicien|technicienne|vendeur|vendeuse|conseiller|conseillère|commercial|commerciale|chef|coordinateur|coordinatrice|stagiaire|alternant|alternante|surveillant|surveillante)\b/i;
     const splitParts = text => text
       .replace(/^\s*(?:poste|emploi|entreprise|societe|société|organisation)\s*:\s*/i, "")
       .split(/\s*(?:[|·•]|\s[-–—]\s)\s*/)
       .map(part => part.replace(/^[\s:–—-]+|[\s:–—-]+$/g, "").trim())
       .filter(Boolean);
 
+    let continued = false;
     ls.forEach(l => {
       if (dateOnly.test(l) && cur) {
+        continued = false;
         cur.dates = l;
       } else if (/(?:19|20)\d{2}/.test(l)) {
+        continued = false;
         const dm = l.match(datePart);
         const text = l.replace(dm?.[0] || "", "").replace(/^[\s:–—-]+|[\s:–—-]+$/g, "").trim();
         const parts = splitParts(text);
@@ -2172,13 +2204,26 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
       } else if (!cur) {
         cur = { poste: l, ent: "", dates: "", desc: [] };
         out.push(cur);
-      } else if (cur.dates && rolePattern.test(l)) {
+      } else if (cur.dates && !/^[\s•·–-]/.test(l) && rolePattern.test(l)) {
         cur = { poste: l, ent: "", dates: "", desc: [] };
         out.push(cur);
       } else if (!cur.ent && cur.desc.length === 0) {
         cur.ent = l;
       } else {
-        cur.desc.push(l);
+        // Les mots d'une phrase peuvent être renvoyés seuls sur les lignes
+        // suivantes, notamment à côté d'une date ou d'une colonne étroite.
+        const prev = cur.desc.at(-1) || "";
+        const startsLowercase = /^\p{Ll}/u.test(l);
+        const explicitBullet = /^[•·–-]/.test(l);
+        const endsConnector = /(?:\b(?:et|ou|de|du|des|en|à|au|avec|pour|par)|[,;])$/i.test(prev);
+        if (prev && startsLowercase && !explicitBullet &&
+            (endsConnector || (continued && l.split(/\s+/).length <= 3))) {
+          cur.desc[cur.desc.length - 1] += " " + l;
+          continued = true;
+        } else {
+          cur.desc.push(l);
+          continued = false;
+        }
       }
     });
     return out.map(x => ({ poste: x.poste, ent: x.ent, dates: x.dates, desc: x.desc.join("\n") }));
@@ -2213,23 +2258,33 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
       out.push(cur);
     };
 
-    for (const line of ls) {
+    const diplomaPattern = /^(?:baccalaur[ée]at|brevet|dipl[ôo]me|cap\b|bep\b|bts\b|but\b|licence|master|certificat)/i;
+    const isSchoolLine = text => schoolPattern.test(text) && !diplomaPattern.test(text);
+    for (const [index, line] of ls.entries()) {
       const year = line.match(yearPattern)?.[0] || "";
-      const text = year
-        ? line.replace(year, "").replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, "").trim()
-        : "";
-      if (year && cur && !cur.annee && (!text || /^(?:année|annee)\s*:?\s*$/i.test(text))) {
+      const text = year ? line.replace(year, "").replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, "").trim() : line;
+      const isSchool = isSchoolLine(text);
+      if (!cur) {
+        start(line, year);
+      } else if (year && !cur.annee && (!text || !cur.ecole)) {
+        if (text) {
+          if (isSchool) cur.ecole = text;
+          else cur.diplome = [cur.diplome, text].filter(Boolean).join(" ");
+        }
         cur.annee = year;
       } else if (year) {
         start(line, year);
-      } else if (!cur) {
+      } else if (!cur.ecole && diplomaPattern.test(line)) {
         start(line);
+      } else if (!cur.ecole && !isSchool && (!cur.annee ||
+          isSchoolLine(ls[index + 1] || "") ||
+          (cur.diplome.match(/\(/g) || []).length > (cur.diplome.match(/\)/g) || []).length)) {
+        // Les diplômes très longs d'un CV imprimé peuvent occuper plusieurs lignes.
+        cur.diplome = [cur.diplome, line].filter(Boolean).join(" ");
       } else if (!cur.ecole && cur.diplome) {
-        cur.ecole = line.replace(/^\s*(?:école|ecole|université|universite)\s*:\s*/i, "").trim();
-      } else if (cur.ecole) {
-        start(line);
+        cur.ecole = line.replace(/^ *[Éé]cole\s*:\s*/i, "").trim();
       } else {
-        cur.diplome += " " + line;
+        start(line);
       }
     }
     return out.map(({ diplome, ecole, annee }) => ({ diplome, ecole, annee }));
@@ -2238,7 +2293,7 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
   // Répartit le texte brut dans les champs du formulaire
   function parseCV(text) {
     const source = String(text || "").replace(/\r/g, "").replace(/\u00a0/g, " ");
-    const L = source.split("\n").map(s => s.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+    const L = cvTextLines(source);
     const out = { prenom: "", nom: "", titre: "", email: "", tel: "", adresse: "", ville: "", web: "", profil: "", exps: [], formations: [], competences: "", langues: "", permis: "", centresInteret: "" };
 
     const email = source.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/);
@@ -2270,27 +2325,56 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     const isContact = line => /@|(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}|(?:https?:\/\/|www\.|linkedin\.com|github\.com)/i.test(line);
     const isAddress = line => /^\d{5}\s+\D|^\D+\s+\d{5}$|^\d+\s+(?:rue|avenue|av\.|boulevard|bd|chemin|impasse|route|place|allée|residence|résidence|quai)\b/i.test(line);
     const firstHeading = L.findIndex(line => headingOf(line));
+    const contactHeading = L.findIndex(line => headingOf(line) === "skip" && normalizedHeading(line).replace(/\s/g, "") === "contact");
     const headerEnd = firstHeading >= 0 ? firstHeading : L.length;
-    const header = L.slice(0, headerEnd);
-    const nameIndex = header.findIndex(line => !isContact(line) && !isAddress(line) && !titlePattern.test(line)
-      && !/^(?:nom|prénom|prenom|titre|adresse|ville)\s*:/i.test(line)
-      && line.split(/\s+/).length <= 5);
-    const name = nameLine || (nameIndex >= 0 ? header[nameIndex] : "");
-    const words = name.split(/\s+/).filter(Boolean);
-    if (words.length > 1) { out.nom = words.pop(); out.prenom = words.join(" "); }
-    else out.nom = name;
-
+    const isNameCandidate = line => !headingOf(line) && !isContact(line) && !isAddress(line)
+      && !titlePattern.test(line) && !/^(?:nom|prénom|prenom|titre|adresse|ville)\s*:/i.test(line)
+      && /^[\p{L}][\p{L}\p{M}'’ .-]*$/u.test(line) && line.split(/\s+/).length <= 5;
+    let headerStart = 0, end = headerEnd;
+    // If the PDF listed other section titles before the identity, recover the
+    // short identity block immediately preceding the contact heading.
+    if (!L.slice(0, headerEnd).some(isNameCandidate) && contactHeading > 0) {
+      end = contactHeading;
+      headerStart = Math.max(0, end - 4);
+      while (headerStart < end && L.slice(headerStart, end).some(headingOf)) {
+        headerStart += L.slice(headerStart, end).findIndex(headingOf) + 1;
+      }
+    }
+    const header = L.slice(headerStart, end);
+    const localNameIndex = header.findIndex(isNameCandidate);
+    const nameIndex = localNameIndex >= 0 ? localNameIndex + headerStart : -1;
+    const consumed = new Set();
+    let name = nameLine || (nameIndex >= 0 ? L[nameIndex] : "");
+    if (nameIndex >= 0) consumed.add(nameIndex);
+    const next = L[nameIndex + 1] || "";
+    // Le modèle à barre latérale peut imprimer le prénom et le nom sur deux lignes.
+    if (!nameLine && nameIndex >= 0 && nameIndex + 1 < end && name.split(/\s+/).length === 1 &&
+        isNameCandidate(next) && next === next.toUpperCase()) {
+      name += " " + next;
+      consumed.add(nameIndex + 1);
+    }
+    if (labeledPrenom || labeledNom) {
+      out.prenom = labeledPrenom;
+      out.nom = labeledNom;
+    } else {
+      const words = name.split(/\s+/).filter(Boolean);
+      if (words.length > 1) { out.nom = words.pop(); out.prenom = words.join(" "); }
+      else out.nom = name;
+    }
     const titleIndex = nameIndex >= 0
-      ? header.findIndex((line, index) => index > nameIndex && !isContact(line) && !isAddress(line) && line !== name)
+      ? L.findIndex((line, index) => index > nameIndex && index < end && !consumed.has(index) &&
+          !isContact(line) && !isAddress(line) && !headingOf(line) && index !== cityIndex - 1)
       : -1;
-    out.titre = labeled("titre") || (titleIndex >= 0 ? header[titleIndex] : "");
+    out.titre = labeled("titre") || (titleIndex >= 0 ? L[titleIndex] : "");
+    if (titleIndex >= 0) consumed.add(titleIndex);
     out.adresse = labeled("adresse") || out.adresse;
     out.ville = labeled("ville") || out.ville;
-    let i = titleIndex >= 0 ? titleIndex + 1 : nameIndex >= 0 ? nameIndex + 1 : 0;
+    if (cityIndex >= 0 && out.adresse && L[cityIndex - 1] === out.adresse) consumed.add(cityIndex - 1);
 
     const sec = { profil: [], exp: [], edu: [], skills: [], langues: [], permis: [], interets: [], skip: [], other: [] };
     let cur = "profil";
-    for (const l of L.slice(i)) {
+    for (const [index, l] of L.entries()) {
+      if (consumed.has(index)) continue;
       if (isContact(l) || isAddress(l)
         || /^(nom|prénom|prenom|titre|adresse|ville|email|tél|tel|téléphone|telephone|linkedin|portfolio)\s*:/i.test(l)) continue;
       const h = headingOf(l);
@@ -2304,10 +2388,11 @@ Si je demande une correction ou une version plus courte pendant la discussion, r
     out.profil = [...sec.profil, ...sec.other].join("\n");
     out.exps = parseExperiences(sec.exp);
     out.formations = parseFormations(sec.edu);
-    out.competences = sec.skills.join(", ");
-    out.langues = sec.langues.join(", ");
-    out.permis = sec.permis.join(", ");
-    out.centresInteret = sec.interets.join(", ");
+    const joinList = lines => lines.map(value => value.replace(/[,;]\s*$/, "")).filter(Boolean).join(", ");
+    out.competences = joinList(sec.skills);
+    out.langues = joinList(sec.langues);
+    out.permis = joinList(sec.permis);
+    out.centresInteret = joinList(sec.interets);
     return out;
   }
 
