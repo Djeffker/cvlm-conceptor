@@ -1,4 +1,4 @@
-const CACHE_NAME = "cvlm-conceptor-v2";
+const CACHE_NAME = "cvlm-conceptor-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
